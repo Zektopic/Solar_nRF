@@ -1,6 +1,6 @@
 # Solar nRF
 
-A small Bluetooth temperature sensor that runs on light alone, with no battery. Photodiodes (BPW34) act as tiny solar cells, a TI BQ25504 collects their energy in capacitors, and each time the capacitors are full a Raytac nRF52805 module wakes up, reads a TMP112 and sends the temperature as a Bluetooth advertisement.
+A small Bluetooth temperature sensor that runs on light alone, with no battery. Photodiodes (BPW34) act as tiny solar cells, a TI BQ25504 collects their energy in capacitors, and each time the capacitors are full a Raytac nRF52805 module wakes up, reads a TMP112 and sends the temperature as a Bluetooth advertisement. In good light it is designed to send a new reading every 5 seconds.
 
 | Main board | Array board |
 |---|---|
@@ -8,7 +8,7 @@ A small Bluetooth temperature sensor that runs on light alone, with no battery. 
 
 > **The v2.0 boards have never been built or measured.** They pass the KiCad 10 electrical and layout rule checks with no errors, and the exported factory files were compared with the schematic net by net. Order a small batch first and read [Check before you order](#check-before-you-order).
 
-The hardware is a KiCad 10 remake of [Solar_nRF by PocketConcepts](https://github.com/PocketConcepts/Solar_nRF), whose boards were drawn in KiCad 8. The originals are kept unchanged in [HW/original-v1](HW/original-v1). Their README reports v1 sending every few seconds in direct sun. The firmware is not changed here.
+The hardware is a KiCad 10 remake of [Solar_nRF by PocketConcepts](https://github.com/PocketConcepts/Solar_nRF), whose boards were drawn in KiCad 8. The originals are kept unchanged in [HW/original-v1](HW/original-v1). Their README reports v1 sending every few seconds in direct sun.
 
 ## The boards
 
@@ -58,7 +58,7 @@ These places are on the board and left empty in the parts list:
 
 - **ATtiny402** (U2, Q2, R1 to R5, R8, C19, D11): the repo has no ATtiny firmware, and a blank one would drain the store. To let it switch the nRF, also remove R6.
 - **C8, C9**: two more 100 uF for longer bursts.
-- **L3, L4, C18**: 10 uH, 15 nH and 1 uF for the nRF's own DC/DC converter, which roughly halves its radio current. The firmware must turn it on.
+- **L3, L4, C18**: 10 uH, 15 nH and 1 uF for the nRF's own DC/DC converter, which roughly halves its radio current. To turn it on in the firmware, see [FW/README.md](FW/README.md).
 
 ## What was wrong in v1
 
@@ -93,17 +93,9 @@ These places are on the board and left empty in the parts list:
 | 20 | Five resistors have no value, and the parts list orders parts marked "do not fit". | All values set, list matches the board |
 | 21 | 85 layout rule errors on the main board and 54 on the array, with gaps down to 0.125 mm. | 0 and 0, gaps 0.2 mm |
 
-### Firmware, not changed here
+### Firmware
 
-The pins and the sensor address (0x49) still match v2.0. These are worth fixing in `FW/peripheral_lbs`:
-
-1. **Memory bug:** `build_advertisement()` keeps a pointer to data that is gone when the function returns, so the advertisement's flags can be garbage.
-2. **Slow clock:** the board has a 32.768 kHz crystal, but `prj_minimal.conf` selects the internal RC oscillator, which costs energy for calibration.
-3. **Energy:** it advertises every 30 to 60 ms as connectable, with an LED button service nobody uses, and never sleeps. It runs until the supply collapses. The DC/DC converter is off, which is right unless L3, L4 and C18 are fitted.
-4. **After a connection** it does not start advertising again.
-5. **Company ID:** it sends 0x0059, which belongs to Nordic Semiconductor.
-6. **Build:** there is only `prj_minimal.conf`, no `prj.conf`, so it has to be selected when building. The committed `build` folder (about 580 files) can go.
-7. **Scanner:** `FW/solarScanner` loses the minus sign between -0.99 and -0.01 °C.
+The v1 firmware had eight faults, from garbage in the advertisement to a radio that ran until the capacitors were empty. They are fixed in software, but the new firmware has never run on a real board. What it does, its energy budget and the first tests are in [FW/README.md](FW/README.md). **Flash the sensor and the scanner together**, because the Bluetooth format has changed.
 
 ## Check before you order
 
@@ -121,7 +113,8 @@ HW/main-board    KiCad 10 project, fab/ (factory files), docs/ (schematic, pictu
 HW/solar-array   the same for the array
 HW/lib           symbols, footprints and 3D models for both
 HW/original-v1   the KiCad 8 boards by PocketConcepts, unchanged
-FW, SW           firmware, scanner and dashboard, unchanged
+FW               firmware for the sensor and the scanner, see FW/README.md
+SW               dashboard by PocketConcepts, unchanged
 ```
 
 ## Credits
