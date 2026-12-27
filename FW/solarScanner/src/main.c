@@ -1,74 +1,100 @@
+/*
+ * Prints the readings of nearby Solar_nRF boards on the serial port, one line
+ * per burst, for SW/tempDashboard.py. Original by PocketConcepts.
+ */
+
 #include <zephyr/kernel.h>
-#include <zephyr/types.h>
 #include <zephyr/sys/printk.h>
 #include <zephyr/bluetooth/bluetooth.h>
-#include <zephyr/bluetooth/hci.h>
-#include <string.h>
 
+#include "decode.h"
 
-#define TARGET_NAME "Solar_Harvester"
-#define NORDIC_COMPANY_ID 0x0059
+/* A board repeats each reading within half a second and sends the next one
+ * five seconds later.
+ */
+#define REPEAT_MS  2000
+#define MAX_BOARDS 8
 
-static void device_found(const bt_addr_le_t *addr, int8_t rssi,
-                         uint8_t type, struct net_buf_simple *ad)
+/* Listens all the time. Repeats are dropped below and not by the Bluetooth
+ * controller, which could also drop a board's later readings.
+ */
+static const struct bt_le_scan_param scan_param = {
+	.type = BT_LE_SCAN_TYPE_PASSIVE,
+	.options = BT_LE_SCAN_OPT_NONE,
+	.interval = BT_GAP_SCAN_FAST_INTERVAL,
+	.window = BT_GAP_SCAN_FAST_INTERVAL,
+};
+
+static bool is_repeat(const bt_addr_le_t *addr)
 {
-    char name[30] = {0};
-    bool name_matched = false;
+	static struct {
+		bt_addr_le_t addr;
+		int64_t time;
+	} seen[MAX_BOARDS];
+	int64_t now = k_uptime_get();
+	int slot = 0;
 
-    struct bt_data data;
-    struct net_buf_simple temp_ad = *ad;
-
-    while (temp_ad.len > 1) {
-        uint8_t len = net_buf_simple_pull_u8(&temp_ad);
-        if (len == 0 || len > temp_ad.len) break;
-
-        data.type = net_buf_simple_pull_u8(&temp_ad);
-        data.data_len = len - 1;
-        data.data = temp_ad.data;
-        net_buf_simple_pull(&temp_ad, data.data_len);
-
-        if (data.type == BT_DATA_NAME_COMPLETE || data.type == BT_DATA_NAME_SHORTENED) {
-            size_t copy_len = MIN(data.data_len, sizeof(name) - 1);
-            memcpy(name, data.data, copy_len);
-            name[copy_len] = '\0';
-
-            if (strcmp(name, TARGET_NAME) == 0) {
-                name_matched = true;
-            }
-        }
-
-        if (name_matched && data.type == BT_DATA_MANUFACTURER_DATA && data.data_len >= 4) {
-            uint16_t company_id = data.data[0] | (data.data[1] << 8);
-            if (company_id == NORDIC_COMPANY_ID) {
-                int16_t temp_raw = data.data[2] | (data.data[3] << 8);
-                int temp_int = temp_raw / 100;
-                int temp_frac = temp_raw % 100;
-                if (temp_frac < 0) temp_frac *= -1;
-                        printk("Temp from %s: %d.%02d C (RSSI %d)\n", name, temp_int, temp_frac, rssi);
-            }
-        }
-    }
+	for (int i = 0; i < MAX_BOARDS; i++) {
+		if (seen[i].time && bt_addr_le_eq(&seen[i].addr, addr)) {
+			if (now - seen[i].time < REPEAT_MS) {
+				return true;
+			}
+			slot = i;
+			break;
+		}
+		if (seen[i].time < seen[slot].time) {
+			slot = i; /* the one not heard for longest */
+		}
+	}
+	seen[slot].addr = *addr;
+	seen[slot].time = now;
+	return false;
 }
 
-void main(void)
+static void device_found(const bt_addr_le_t *addr, int8_t rssi,
+			 uint8_t type, struct net_buf_simple *ad)
 {
-    int err;
+	struct reading r;
+	char temp[8];
 
-    printk("Starting BLE temperature listener...\n");
+	if (!decode_adv(ad->data, ad->len, &r) || is_repeat(addr)) {
+		return;
+	}
 
-    err = bt_enable(NULL);
-    if (err) {
-        printk("Bluetooth init failed (err %d)\n", err);
-        return;
-    }
+	/* SW/tempDashboard.py looks for this text up to the bracket. */
+	if (r.has_temp) {
+		format_centi(temp, sizeof(temp), r.centi);
+		printk("Temp from %s: %s C (RSSI %d)", TARGET_NAME, temp, rssi);
+	} else {
+		printk("No temperature from %s, its sensor does not answer (RSSI %d)",
+		       TARGET_NAME, rssi);
+	}
+	if (r.has_mv) {
+		printk(" supply %u mV", r.mv);
+	}
+	printk("\n");
+}
 
-    printk("Bluetooth initialized\n");
+int main(void)
+{
+	int err;
 
-    err = bt_le_scan_start(BT_LE_SCAN_PASSIVE, device_found);
-    if (err) {
-        printk("Scanning failed to start (err %d)\n", err);
-        return;
-    }
+	printk("Starting BLE temperature listener...\n");
 
-    printk("Scanning started\n");
+	err = bt_enable(NULL);
+	if (err) {
+		printk("Bluetooth init failed (err %d)\n", err);
+		return 0;
+	}
+
+	printk("Bluetooth initialized\n");
+
+	err = bt_le_scan_start(&scan_param, device_found);
+	if (err) {
+		printk("Scanning failed to start (err %d)\n", err);
+		return 0;
+	}
+
+	printk("Scanning started\n");
+	return 0;
 }
