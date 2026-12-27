@@ -1,0 +1,4 @@
+(fp_lib_table
+	(version 7)
+	(lib (name "solar_nrf") (type "KiCad") (uri "${KIPRJMOD}/../lib/solar_nrf.pretty") (options "") (descr "Footprints for the Solar nRF boards"))
+)

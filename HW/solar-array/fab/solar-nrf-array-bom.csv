@@ -1,0 +1,4 @@
+"Designator","Comment","Footprint","Qty","MPN","LCSC Part #"
+"D1,D2,D3,D4,D5,D6,D7,D8,D9,D10,D11,D12,D13,D14,D15,D16","BPW34","solar_nrf:BPW34_DIL2_P5.08mm","16","BPW34",""
+"J1,J8,J9","1x02 pins","Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical","3","1x2 pin header 2.54 mm",""
+"J3","1x03 pins","Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical","1","1x3 pin header 2.54 mm",""

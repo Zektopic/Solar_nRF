@@ -1,1 +1,8 @@
-/HW/Solar_nRF/Solar_nRF.kicad_pro-backups
+/HW/original-v1/Solar_nRF/Solar_nRF.kicad_pro-backups
+
+# KiCad local files of the new boards
+/HW/main-board/*.kicad_prl
+/HW/solar-array/*.kicad_prl
+/HW/main-board/*-backups/
+/HW/solar-array/*-backups/
+/HW/*/fp-info-cache
